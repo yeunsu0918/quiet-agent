@@ -60,10 +60,16 @@ def _matches_rejected(event: dict, facts: dict, patterns: list[dict]) -> str | N
             return p
     return None
 
-def classify(event: dict, old_facts: dict, conn) -> tuple[str, dict]:
+def classify(event: dict, old_facts: dict, conn, now=None) -> tuple[str, dict]:
     facts = extract_facts(event)
     body = f"{event.get('subject','')} {event.get('body','')}"
     case_id = facts["case_id"]
+    # S8: 이미 지난 마감의 리마인더 — 효력 없음
+    if now is not None and facts.get("deadline"):
+        from .facts import days_until as _du
+        if _du(facts["deadline"], now.date()) is not None and _du(facts["deadline"], now.date()) < 0 \
+                and (event.get("is_reminder") or "리마인더" in body):
+            return "NOISE", facts
     # RESOLVED: 이미 해결된 건 + 동일 내용
     if conn is not None and case_id and __import__("quiet_agent.state", fromlist=["is_resolved"]).is_resolved(conn, case_id):
         # 해결된 건에 대한 후속 문의라도, 새 사실이 없으면 RESOLVED
@@ -79,9 +85,11 @@ def classify(event: dict, old_facts: dict, conn) -> tuple[str, dict]:
         return "NEW", facts
     if facts.get("content_hash") == old_facts.get("content_hash"):
         return "DUPLICATE", facts
-    # 동일 canonical 사실(마감·시간)인데 발신자만 다르면 DUPLICATE
+    # 동일 canonical 사실(마감·시간·금액·장소)인데 발신자만 다르면 DUPLICATE
+    # 장소가 다르면 DUPLICATE가 아니다 — S11이 여기서 잡히면 안 된다
     if facts.get("deadline") == old_facts.get("deadline") and facts.get("times") == old_facts.get("times") \
-            and facts.get("amounts") == old_facts.get("amounts"):
+            and facts.get("amounts") == old_facts.get("amounts") \
+            and facts.get("location") == old_facts.get("location"):
         return "DUPLICATE", facts
     # 마감 변경 + 캘린더 충돌이면 CONFLICT, 그 외 변경은 UPDATED
     if facts.get("deadline") and old_facts.get("deadline") and facts["deadline"] != old_facts["deadline"]:
@@ -90,6 +98,11 @@ def classify(event: dict, old_facts: dict, conn) -> tuple[str, dict]:
             return "CONFLICT", facts
         return "UPDATED", facts
     if facts.get("times") != old_facts.get("times"):
+        return "UPDATED", facts
+    # S11: 본문 한 줄의 장소 변경 — 제목은 그대로여도 UPDATED
+    if facts.get("location") and old_facts.get("location") and facts["location"] != old_facts["location"]:
+        return "UPDATED", facts
+    if facts.get("location") and not old_facts.get("location") and old_facts:
         return "UPDATED", facts
     return "UPDATED", facts
 
@@ -115,7 +128,11 @@ def decide(event: dict, classification: str, facts: dict, old_facts: dict,
             return silent(f"거절 패턴과 일치({matched}) — 사용자가 거절한 유형의 재제안이라 침묵",
                           "거절 이력이 없었다면 개입했을 건이다")
 
-    # 2) 분류별 침묵
+    # 2) 분류별 침묵 (지난 마감 리마인더는 classify에 now가 없어도 여기서 잡는다)
+    _d = days_until(facts.get("deadline"), now.date())
+    if _d is not None and _d < 0 and (event.get("is_reminder") or "리마인더" in f"{event.get('subject','')} {event.get('body','')}"):
+        return silent("지난 마감(12/05)의 리마인더 — 효력이 없어 재확인 불필요",
+                      "마감이 아직 안 지났다면 개입했을 건이다")
     if classification in ("DUPLICATE", "RESOLVED", "NOISE"):
         why = {"DUPLICATE": "이미 같은 내용을 처리·통보함",
                "RESOLVED": "이미 처리·회신 완료된 건",
@@ -135,8 +152,10 @@ def decide(event: dict, classification: str, facts: dict, old_facts: dict,
                           "예산 안이었다면 개입했을 건이다")
 
     # 5) 임계값
+    # 가족 일정이라도 '내' 캘린더·약속에 영향이 없으면 영향 없음으로 본다(S9).
+    # affects_family 단독으로는 개입하지 않고, affects_calendar/affects_my_schedule과 함께일 때만 개입한다.
     affects = bool(event.get("affects_deadline") or event.get("affects_calendar") or event.get("affects_money")
-                   or event.get("affects_family") or facts.get("deadline") or classification == "CONFLICT")
+                   or event.get("affects_my_schedule") or facts.get("deadline") or classification == "CONFLICT")
     if threshold == "HIGH":
         if not (classification == "CONFLICT" or bool(event.get("watched")) or (d is not None and d <= horizon)):
             return silent(f"HIGH 임계값: 마감 {d}일 후(기준 {horizon}일 이내)도 아니고 충돌도 아님",

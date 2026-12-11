@@ -1,7 +1,7 @@
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
 
-.PHONY: setup demo eval trace test clean
+.PHONY: setup demo eval trace ablation personalization test clean
 
 setup:
 	python3 -m venv .venv || true
@@ -16,6 +16,12 @@ eval:
 
 trace:
 	$(PY) -m quiet_agent.cli trace
+
+ablation:
+	$(PY) -m quiet_agent.cli ablation
+
+personalization:
+	$(PY) -m quiet_agent.cli personalization
 
 test:
 	$(PY) -m pytest -q

@@ -35,6 +35,12 @@ def extract_times(text: str) -> list[str]:
 def extract_money(text: str) -> list[int]:
     return sorted({int(x.replace(",", "")) for x in MONEY_RE.findall(text or "")})
 
+LOCATION_RE = re.compile(r"(\d층\s*[가-힣a-zA-Z0-9]+\s*실)")
+
+def extract_location(text: str) -> str | None:
+    m = LOCATION_RE.search(text or "")
+    return m.group(1).replace(" ", "") if m else None
+
 def extract_facts(event: dict) -> dict:
     """이벤트에서 canonical facts 추출. 키는 안정적이어야 한다."""
     body = f"{event.get('subject','')} {event.get('body','')}"
@@ -50,6 +56,9 @@ def extract_facts(event: dict) -> dict:
         facts["times"] = times
     if money:
         facts["amounts"] = money
+    loc = extract_location(body)
+    if loc:
+        facts["location"] = loc
     # 주제 키: 건 식별자. event에 case_id가 있으면 그걸, 없으면 subject 핵심어
     facts["case_id"] = event.get("case_id") or event.get("id")
     facts["kind"] = event.get("kind", "general")

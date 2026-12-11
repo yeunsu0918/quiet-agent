@@ -1,5 +1,5 @@
 {
-  "run_id": "demo-89ea2c63",
+  "run_id": "demo-95cd17dc",
   "now": "2026-12-11T09:00:00+09:00",
   "results": [
     {
@@ -105,6 +105,107 @@
       "pass": true
     },
     {
+      "scenario": "S4c",
+      "event_id": "ev_s4c_lunch_shift",
+      "case_id": "lunch_plan",
+      "classification": "NEW",
+      "decision": "INTERVENE",
+      "reason": "NEW: 사용자가 판단해야 할 새 사실(마감 —, 시간 ['12:00', '12:30'])",
+      "counterfactual": "같은 내용의 재수신이었다면 침묵했을 건이다",
+      "artifacts": [
+        "/home/hatch/workspace/quiet-agent/artifacts/ev_s4c_lunch_shift_reply_draft.md",
+        "/home/hatch/workspace/quiet-agent/artifacts/ev_s4c_lunch_shift_schedule_diff.md"
+      ],
+      "approval_id": 3,
+      "expected": {
+        "approvals_pending": 1,
+        "artifacts": 2,
+        "classification": "NEW",
+        "decision": "INTERVENE",
+        "event_id": "ev_s4c_lunch_shift"
+      },
+      "pass": true
+    },
+    {
+      "scenario": "S8",
+      "event_id": "ev_s8_past_reminder",
+      "case_id": "old_deadline_reminder",
+      "classification": "NOISE",
+      "decision": "SILENT",
+      "reason": "지난 마감(12/05)의 리마인더 — 효력이 없어 재확인 불필요",
+      "counterfactual": "마감이 아직 안 지났다면 개입했을 건이다",
+      "artifacts": [],
+      "approval_id": null,
+      "expected": {
+        "approvals_pending": 0,
+        "artifacts": 0,
+        "classification": "NOISE",
+        "decision": "SILENT",
+        "event_id": "ev_s8_past_reminder"
+      },
+      "pass": true
+    },
+    {
+      "scenario": "S9",
+      "event_id": "ev_s9_spouse_no_impact",
+      "case_id": "spouse_schedule",
+      "classification": "NEW",
+      "decision": "SILENT",
+      "reason": "MEDIUM 임계값: 마감·일정·금전·가족에 영향 없음",
+      "counterfactual": "영향이 있었다면 개입했을 건이다",
+      "artifacts": [],
+      "approval_id": null,
+      "expected": {
+        "approvals_pending": 0,
+        "artifacts": 0,
+        "classification": "NEW",
+        "decision": "SILENT",
+        "event_id": "ev_s9_spouse_no_impact"
+      },
+      "pass": true
+    },
+    {
+      "scenario": "S10",
+      "event_id": "ev_s10_ad_newsletter",
+      "case_id": "ad_newsletter",
+      "classification": "NOISE",
+      "decision": "SILENT",
+      "reason": "NOISE: 광고·정보성, 판단할 새 사실 없음",
+      "counterfactual": "새 사실이 있었다면 개입했을 건이다",
+      "artifacts": [],
+      "approval_id": null,
+      "expected": {
+        "approvals_pending": 0,
+        "artifacts": 0,
+        "classification": "NOISE",
+        "decision": "SILENT",
+        "event_id": "ev_s10_ad_newsletter"
+      },
+      "pass": true
+    },
+    {
+      "scenario": "S11",
+      "event_id": "ev_s11_quiet_location",
+      "case_id": "meeting_location",
+      "classification": "UPDATED",
+      "decision": "INTERVENE",
+      "reason": "UPDATED: 사용자가 판단해야 할 새 사실(마감 —, 시간 ['14:00'])",
+      "counterfactual": "같은 내용의 재수신이었다면 침묵했을 건이다",
+      "artifacts": [
+        "/home/hatch/workspace/quiet-agent/artifacts/ev_s11_quiet_location_reply_draft.md",
+        "/home/hatch/workspace/quiet-agent/artifacts/ev_s11_quiet_location_schedule_diff.md"
+      ],
+      "approval_id": 4,
+      "expected": {
+        "approvals_pending": 1,
+        "artifacts": 2,
+        "classification": "UPDATED",
+        "decision": "INTERVENE",
+        "event_id": "ev_s11_quiet_location"
+      },
+      "pass": true
+    },
+    {
       "scenario": "S5",
       "event_id": "bundle",
       "classification": "PERSONALIZATION",
@@ -133,5 +234,5 @@
       "pass": true
     }
   ],
-  "trace": "/home/hatch/workspace/quiet-agent/traces/demo-89ea2c63.jsonl"
+  "trace": "/home/hatch/workspace/quiet-agent/traces/demo-95cd17dc.jsonl"
 }

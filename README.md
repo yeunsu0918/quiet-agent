@@ -19,10 +19,45 @@
 git clone <repo> quiet-agent && cd quiet-agent
 cp .env.example .env
 make setup   # .venv 생성 + 의존성 설치
-make demo    # 5개 시나리오 전부 재현
+make demo    # 11개 판정 전부 재현
 make eval    # precision/recall/중복 억제율
+make ablation        # 게이트 on/off 비교 (12건)
+make personalization # 개인화 3축 A/B
 make trace   # 마지막 실행 trace 뷰어
 ```
+
+### 5분 재현 가이드
+
+심사위원용 최단 경로다. 위 명령을 순서대로 실행하면 5분 안에 아래 출력을 확인한다.
+
+```bash
+git clone <repo> quiet-agent && cd quiet-agent
+cp .env.example .env
+make setup && make demo && make eval && make ablation && make personalization
+```
+
+### `make demo` 예상 출력 스냅샷 (실제 실행, 2026-12-11)
+
+각 줄에 판단 이유 한 줄(왜 개입/왜 침묵)이 함께 보인다.
+
+```
+PASS S1 ev_s1_prof_deadline CONFLICT -> INTERVENE artifacts=2 approval=1 | CONFLICT: 사용자가 판단해야 할 새 사실(마감 2026-12-15, 시간 —)
+PASS S2 ev_s2_duplicate DUPLICATE -> SILENT artifacts=0 | DUPLICATE: 이미 같은 내용을 처리·통보함
+PASS S3 ev_s3_resolved RESOLVED -> SILENT artifacts=0 | RESOLVED: 이미 처리·회신 완료된 건
+PASS S4a ev_s4a_dinner_shift NEW -> INTERVENE artifacts=2 approval=2 | NEW: 사용자가 판단해야 할 새 사실(마감 —, 시간 ['18:30', '19:30'])
+PASS S4b ev_s4b_dinner_shift2 DUPLICATE -> SILENT artifacts=0 | 거절 패턴과 일치(time_shift_to>=19:30) — 사용자가 거절한 유형의 재제안이라 침묵
+PASS S4c ev_s4c_lunch_shift NEW -> INTERVENE artifacts=2 approval=3 | NEW: 사용자가 판단해야 할 새 사실(마감 —, 시간 ['12:00', '12:30'])
+PASS S8 ev_s8_past_reminder NOISE -> SILENT artifacts=0 | 지난 마감(12/05)의 리마인더 — 효력이 없어 재확인 불필요
+PASS S9 ev_s9_spouse_no_impact NEW -> SILENT artifacts=0 | MEDIUM 임계값: 마감·일정·금전·가족에 영향 없음
+PASS S10 ev_s10_ad_newsletter NOISE -> SILENT artifacts=0 | NOISE: 광고·정보성, 판단할 새 사실 없음
+PASS S11 ev_s11_quiet_location UPDATED -> INTERVENE artifacts=2 approval=4 | UPDATED: 사용자가 판단해야 할 새 사실(마감 —, 시간 ['14:00'])
+PASS S5 bundle PERSONALIZATION -> strict=1 relaxed=2
+SUMMARY: 11/11 passed
+```
+
+`make eval` 예상 출력: precision 1.000, recall 1.000, duplicate_suppression_rate 1.000,
+false_intervention_count 0. `make ablation` 예상 출력: 게이트 개입 5건·오탐 0건·놓침 0건
+vs baseline 개입 11건·오탐 7건·놓침 1건.
 
 결정론: seed 고정, 온도 0, `--now 2026-12-11T09:00:00+09:00` 시계 주입.
 `make demo`는 MockLLM으로 동작하며 5개 시나리오 100% 통과를 목표로 한다.
@@ -59,15 +94,33 @@ make trace   # 마지막 실행 trace 뷰어
 - MockLLM은 게이트가 만든 계획(PLAN_JSON)을 순서대로 실행하는 결정론적 모델이다.
   실제 모델 모드에서는 같은 도구·같은 시스템 프롬프트로 자유롭게 실행한다.
 
-## 5개 시나리오 (`make demo`)
+## 시나리오 (`make demo` — 11개 판정)
 
 | # | 내용 | 기대 |
 |---|---|---|
 | S1 | 교수 메일 — 논문 마감 12/19→12/15, 형식 변경 | CONFLICT → 개입, 산출물 2개, 승인 대기 1건 |
 | S2 | 같은 안내 메일 2시간 뒤 재수신(발신자만 다름) | DUPLICATE → 침묵, 산출물 0 |
 | S3 | 어제 승인·회신까지 끝낸 회의 문의 재도착 | RESOLVED → 침묵, 산출물 0 |
-| S4 | 저녁 18:30→19:30 제안 거절("아이 하원 때문에 불가") → 같은 조건 재제안 없음 | a 개입 → 거절 반영 → b 침묵 |
-| S5 | 동일 묶음을 strict(HIGH/3일) vs relaxed(LOW/14일)로 실행 | 개입 1건 vs 2건, 톤 차이 |
+| S4 | 저녁 18:30→19:30 제안 거절("아이 하원 때문에 불가") → 같은 조건 재제안 없음, 조건이 다른 12:30 점심 이동은 정상 제안 | a 개입 → 거절 반영 → b 침묵 → c 개입 |
+| S5 | 동일 묶음을 strict(HIGH/3일) vs relaxed(LOW/14일)로 실행 | 개입 1건 vs 2건 |
+| S8 | 이미 지난 마감(12/05)의 리마인더 | NOISE → 침묵 |
+| S9 | 배우자 일정 변경이지만 내 캘린더·내 약속에 영향 없음 | 침묵 |
+| S10 | 광고성 뉴스레터 | NOISE → 침묵 |
+| S11 | 제목 그대로, 본문 한 줄만 장소 변경(3층 회의실 → 3층 세미나실) | UPDATED → 개입 |
+
+## Ablation (`make ablation`)
+
+게이트를 끈 모드(제목 키워드만 보는 순진한 요약 에이전트 시뮬레이션)와 게이트 모드를
+같은 12건 묶음에 돌린다. 실제 실행: 게이트 개입 5건·오탐 0건·중복 개입 0건·놓침 0건·
+precision 1.000/recall 1.000 vs baseline 개입 11건·오탐 7건·중복 개입 3건·놓침 1건·
+precision 0.364/recall 0.800. baseline은 실제 LLM 호출이 아니라 결정론적 휴리스틱
+시뮬레이션이며, `src/quiet_agent/cli.py:baseline_decide`와 `docs/04_심사대응.md`에 명시했다.
+
+## 개인화 3축 (`make personalization`)
+
+threshold(strict 1건 vs relaxed 2건) + tone(formal vs casual 첫 줄) +
+budget(80,000원 제안: 한도 50,000원 SILENT vs 100,000원 INTERVENE)을
+같은 이벤트에서 비교한 표를 `scenarios/personalization_3axis.json`으로 남긴다.
 
 ## 개인화
 
