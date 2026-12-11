@@ -1,0 +1,10 @@
+name: "엄격 프로필 (합성)"
+intervention_threshold: HIGH
+quiet_hours: "22:00-07:00"
+deadline_horizon_days: 3
+budget_limit: 50000
+tone: formal
+auto_approve: false
+watched_cases:
+  - paper_submission
+rejected_patterns: []

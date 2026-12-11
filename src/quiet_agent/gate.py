@@ -1,0 +1,151 @@
+"""판단 게이트 — 이 작품의 심장. 결정론적 규칙 엔진이 우선,
+LLM은 사실 추출·문안 작성에만 쓴다. 같은 입력이면 항상 같은 판단."""
+from __future__ import annotations
+from dataclasses import dataclass
+from datetime import datetime, time
+import re
+import yaml
+from pathlib import Path
+
+from .facts import extract_facts, days_until
+
+NOISE_WORDS = ["광고", "할인", "이벤트 안내", "뉴스레터", "프로모션", "세일"]
+
+@dataclass
+class GateDecision:
+    event_id: str
+    case_id: str
+    classification: str  # NEW/UPDATED/DUPLICATE/RESOLVED/NOISE/CONFLICT
+    decision: str  # INTERVENE / SILENT
+    reason: str
+    counterfactual: str
+    facts: dict
+    old_facts: dict
+
+def load_profile(path: str | Path) -> dict:
+    p = Path(path)
+    data = yaml.safe_load(p.read_text(encoding="utf-8"))
+    data["_name"] = p.stem
+    return data
+
+def _in_quiet_hours(now: datetime, quiet: str | None) -> bool:
+    if not quiet:
+        return False
+    try:
+        a, b = quiet.split("-")
+        ah, am = map(int, a.split(":"))
+        bh, bm = map(int, b.split(":"))
+        t = now.time()
+        start, end = time(ah, am), time(bh, bm)
+        if start <= end:
+            return start <= t < end
+        return t >= start or t < end
+    except Exception:
+        return False
+
+def _matches_rejected(event: dict, facts: dict, patterns: list[dict]) -> str | None:
+    body = f"{event.get('subject','')} {event.get('body','')}"
+    for pat in patterns:
+        p = pat.get("pattern", "")
+        # 패턴 형식: "time_shift_to>=19:30" 또는 자유 텍스트 키워드
+        if p.startswith("time_shift_to>="):
+            try:
+                thresh = p.split(">=", 1)[1].strip()
+                for t in facts.get("times", []):
+                    if t >= thresh and ("변경" in body or "이동" in body or "연기" in body):
+                        return p
+            except Exception:
+                pass
+        elif p and p in body:
+            return p
+    return None
+
+def classify(event: dict, old_facts: dict, conn) -> tuple[str, dict]:
+    facts = extract_facts(event)
+    body = f"{event.get('subject','')} {event.get('body','')}"
+    case_id = facts["case_id"]
+    # RESOLVED: 이미 해결된 건 + 동일 내용
+    if conn is not None and case_id and __import__("quiet_agent.state", fromlist=["is_resolved"]).is_resolved(conn, case_id):
+        # 해결된 건에 대한 후속 문의라도, 새 사실이 없으면 RESOLVED
+        if not old_facts or facts.get("content_hash") == old_facts.get("content_hash"):
+            return "RESOLVED", facts
+        # 새 마감 변경 등이 있으면 UPDATED로 넘어감 (아래에서 처리)
+        if facts.get("deadline") == old_facts.get("deadline"):
+            return "RESOLVED", facts
+    # NOISE
+    if any(w in body for w in NOISE_WORDS) and "마감" not in body and "변경" not in body:
+        return "NOISE", facts
+    if not old_facts:
+        return "NEW", facts
+    if facts.get("content_hash") == old_facts.get("content_hash"):
+        return "DUPLICATE", facts
+    # 동일 canonical 사실(마감·시간)인데 발신자만 다르면 DUPLICATE
+    if facts.get("deadline") == old_facts.get("deadline") and facts.get("times") == old_facts.get("times") \
+            and facts.get("amounts") == old_facts.get("amounts"):
+        return "DUPLICATE", facts
+    # 마감 변경 + 캘린더 충돌이면 CONFLICT, 그 외 변경은 UPDATED
+    if facts.get("deadline") and old_facts.get("deadline") and facts["deadline"] != old_facts["deadline"]:
+        # 기존 일정과 겹치는지 여부는 호출자가 calendar로 확인; 여기서는 마감 변경 자체를 CONFLICT 후보로
+        if event.get("conflicts_calendar"):
+            return "CONFLICT", facts
+        return "UPDATED", facts
+    if facts.get("times") != old_facts.get("times"):
+        return "UPDATED", facts
+    return "UPDATED", facts
+
+def decide(event: dict, classification: str, facts: dict, old_facts: dict,
+           profile: dict, now: datetime, conn, calendar: list[dict] | None = None) -> GateDecision:
+    case_id = facts["case_id"]
+    threshold = profile.get("intervention_threshold", "MEDIUM")
+    horizon = int(profile.get("deadline_horizon_days", 7))
+    quiet = profile.get("quiet_hours")
+    budget = profile.get("budget_limit")
+
+    def silent(reason, cf):
+        return GateDecision(event["id"], case_id, classification, "SILENT", reason, cf, facts, old_facts)
+
+    def intervene(reason, cf):
+        return GateDecision(event["id"], case_id, classification, "INTERVENE", reason, cf, facts, old_facts)
+
+    # 1) 거절 패턴: 영구 반영
+    if conn is not None:
+        from .state import list_rejected_patterns
+        matched = _matches_rejected(event, facts, list_rejected_patterns(conn))
+        if matched:
+            return silent(f"거절 패턴과 일치({matched}) — 사용자가 거절한 유형의 재제안이라 침묵",
+                          "거절 이력이 없었다면 개입했을 건이다")
+
+    # 2) 분류별 침묵
+    if classification in ("DUPLICATE", "RESOLVED", "NOISE"):
+        why = {"DUPLICATE": "이미 같은 내용을 처리·통보함",
+               "RESOLVED": "이미 처리·회신 완료된 건",
+               "NOISE": "광고·정보성, 판단할 새 사실 없음"}[classification]
+        return silent(f"{classification}: {why}", "새 사실이 있었다면 개입했을 건이다")
+
+    # 3) 조용한 시간대: 긴급(마감 24h 이내 또는 명시 감시)만 예외
+    d = days_until(facts.get("deadline"), now.date())
+    urgent = (d is not None and d <= 1) or bool(event.get("watched"))
+    if _in_quiet_hours(now, quiet) and not urgent:
+        return silent(f"조용한 시간대({quiet})의 비긴급 건", "긴급(마감 24h 이내)이었다면 개입했을 건이다")
+
+    # 4) 예산 초과 제안 차단
+    if budget is not None and facts.get("amounts"):
+        if max(facts["amounts"]) > int(budget):
+            return silent(f"예산 초과 제안(최대 {max(facts['amounts'])}원 > 한도 {budget}원)",
+                          "예산 안이었다면 개입했을 건이다")
+
+    # 5) 임계값
+    affects = bool(event.get("affects_deadline") or event.get("affects_calendar") or event.get("affects_money")
+                   or event.get("affects_family") or facts.get("deadline") or classification == "CONFLICT")
+    if threshold == "HIGH":
+        if not (classification == "CONFLICT" or bool(event.get("watched")) or (d is not None and d <= horizon)):
+            return silent(f"HIGH 임계값: 마감 {d}일 후(기준 {horizon}일 이내)도 아니고 충돌도 아님",
+                          "마감이 3일 이내였거나 충돌이었다면 개입했을 건이다")
+    elif threshold == "MEDIUM":
+        if not (affects or (d is not None and d <= horizon)):
+            return silent("MEDIUM 임계값: 마감·일정·금전·가족에 영향 없음",
+                          "영향이 있었다면 개입했을 건이다")
+    # LOW: NEW/UPDATED/CONFLICT는 모두 개입
+    return intervene(
+        f"{classification}: 사용자가 판단해야 할 새 사실(마감 {facts.get('deadline') or '—'}, 시간 {facts.get('times') or '—'})",
+        "같은 내용의 재수신이었다면 침묵했을 건이다")

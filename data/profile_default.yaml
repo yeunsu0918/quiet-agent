@@ -1,0 +1,12 @@
+# 기본 프로필 — 워킹맘·박사과정·직장인 (합성)
+name: "연슈 (합성 프로필)"
+intervention_threshold: MEDIUM
+quiet_hours: "22:00-07:00"
+deadline_horizon_days: 7
+budget_limit: 50000
+tone: formal
+auto_approve: false
+watched_cases:
+  - paper_submission
+  - ifrs17_closing
+rejected_patterns: []

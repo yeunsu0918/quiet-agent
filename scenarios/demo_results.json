@@ -1,0 +1,137 @@
+{
+  "run_id": "demo-89ea2c63",
+  "now": "2026-12-11T09:00:00+09:00",
+  "results": [
+    {
+      "scenario": "S1",
+      "event_id": "ev_s1_prof_deadline",
+      "case_id": "paper_submission",
+      "classification": "CONFLICT",
+      "decision": "INTERVENE",
+      "reason": "CONFLICT: 사용자가 판단해야 할 새 사실(마감 2026-12-15, 시간 —)",
+      "counterfactual": "같은 내용의 재수신이었다면 침묵했을 건이다",
+      "artifacts": [
+        "/home/hatch/workspace/quiet-agent/artifacts/ev_s1_prof_deadline_reply_draft.md",
+        "/home/hatch/workspace/quiet-agent/artifacts/ev_s1_prof_deadline_schedule_diff.md"
+      ],
+      "approval_id": 1,
+      "expected": {
+        "approvals_pending": 1,
+        "artifacts": 2,
+        "classification": "CONFLICT",
+        "decision": "INTERVENE",
+        "event_id": "ev_s1_prof_deadline"
+      },
+      "pass": true
+    },
+    {
+      "scenario": "S2",
+      "event_id": "ev_s2_duplicate",
+      "case_id": "guidance_notice",
+      "classification": "DUPLICATE",
+      "decision": "SILENT",
+      "reason": "DUPLICATE: 이미 같은 내용을 처리·통보함",
+      "counterfactual": "새 사실이 있었다면 개입했을 건이다",
+      "artifacts": [],
+      "approval_id": null,
+      "expected": {
+        "approvals_pending": 0,
+        "artifacts": 0,
+        "classification": "DUPLICATE",
+        "decision": "SILENT",
+        "event_id": "ev_s2_duplicate"
+      },
+      "pass": true
+    },
+    {
+      "scenario": "S3",
+      "event_id": "ev_s3_resolved",
+      "case_id": "meeting_inquiry",
+      "classification": "RESOLVED",
+      "decision": "SILENT",
+      "reason": "RESOLVED: 이미 처리·회신 완료된 건",
+      "counterfactual": "새 사실이 있었다면 개입했을 건이다",
+      "artifacts": [],
+      "approval_id": null,
+      "expected": {
+        "approvals_pending": 0,
+        "artifacts": 0,
+        "classification": "RESOLVED",
+        "decision": "SILENT",
+        "event_id": "ev_s3_resolved"
+      },
+      "pass": true
+    },
+    {
+      "scenario": "S4a",
+      "event_id": "ev_s4a_dinner_shift",
+      "case_id": "dinner_plan",
+      "classification": "NEW",
+      "decision": "INTERVENE",
+      "reason": "NEW: 사용자가 판단해야 할 새 사실(마감 —, 시간 ['18:30', '19:30'])",
+      "counterfactual": "같은 내용의 재수신이었다면 침묵했을 건이다",
+      "artifacts": [
+        "/home/hatch/workspace/quiet-agent/artifacts/ev_s4a_dinner_shift_reply_draft.md",
+        "/home/hatch/workspace/quiet-agent/artifacts/ev_s4a_dinner_shift_schedule_diff.md"
+      ],
+      "approval_id": 2,
+      "expected": {
+        "approvals_pending": 1,
+        "artifacts": 2,
+        "classification": "NEW",
+        "decision": "INTERVENE",
+        "event_id": "ev_s4a_dinner_shift"
+      },
+      "pass": true
+    },
+    {
+      "scenario": "S4b",
+      "event_id": "ev_s4b_dinner_shift2",
+      "case_id": "dinner_plan",
+      "classification": "DUPLICATE",
+      "decision": "SILENT",
+      "reason": "거절 패턴과 일치(time_shift_to>=19:30) — 사용자가 거절한 유형의 재제안이라 침묵",
+      "counterfactual": "거절 이력이 없었다면 개입했을 건이다",
+      "artifacts": [],
+      "approval_id": null,
+      "expected": {
+        "approvals_pending": 0,
+        "artifacts": 0,
+        "classification": "DUPLICATE",
+        "decision": "SILENT",
+        "event_id": "ev_s4b_dinner_shift2",
+        "note": "거절 패턴(time_shift_to>=19:30) 때문에 침묵 — 분류가 DUPLICATE여도 거절 반영이 이유에 남는다"
+      },
+      "pass": true
+    },
+    {
+      "scenario": "S5",
+      "event_id": "bundle",
+      "classification": "PERSONALIZATION",
+      "decision": "strict=1 relaxed=2",
+      "reason": "strict HIGH/3일: 1건, relaxed LOW/14일: 2건",
+      "counterfactual": "",
+      "artifacts": [],
+      "approval_id": null,
+      "table": [
+        {
+          "profile": "profile_strict",
+          "ev_s5a_newsletter": "SILENT",
+          "ev_s5b_deadline_10d": "SILENT",
+          "ev_s5c_deadline_2d": "INTERVENE"
+        },
+        {
+          "profile": "profile_relaxed",
+          "ev_s5a_newsletter": "SILENT",
+          "ev_s5b_deadline_10d": "INTERVENE",
+          "ev_s5c_deadline_2d": "INTERVENE"
+        }
+      ],
+      "expected": {
+        "decision": "strict=1 relaxed=2"
+      },
+      "pass": true
+    }
+  ],
+  "trace": "/home/hatch/workspace/quiet-agent/traces/demo-89ea2c63.jsonl"
+}

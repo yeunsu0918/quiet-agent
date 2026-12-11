@@ -1,0 +1,25 @@
+PY ?= .venv/bin/python
+PIP ?= .venv/bin/pip
+
+.PHONY: setup demo eval trace test clean
+
+setup:
+	python3 -m venv .venv || true
+	$(PIP) install -q --upgrade pip
+	$(PIP) install -q -e ".[dev]"
+
+demo:
+	$(PY) -m quiet_agent.cli demo --all
+
+eval:
+	$(PY) -m quiet_agent.cli eval
+
+trace:
+	$(PY) -m quiet_agent.cli trace
+
+test:
+	$(PY) -m pytest -q
+
+clean:
+	rm -rf state/*.db state/*.json traces/*.jsonl traces/*.html scenarios/*.json outbox/*.json artifacts/*.md
+	mkdir -p state traces scenarios outbox artifacts

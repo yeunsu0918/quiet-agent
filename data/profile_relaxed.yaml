@@ -1,0 +1,11 @@
+name: "느슨 프로필 (합성)"
+intervention_threshold: LOW
+quiet_hours: null
+deadline_horizon_days: 14
+budget_limit: 100000
+tone: casual
+auto_approve: false
+watched_cases:
+  - paper_submission
+  - ifrs17_closing
+rejected_patterns: []
