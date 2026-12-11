@@ -16,7 +16,7 @@
 ## 빠른 시작 (API 키 없이, 네트워크 불필요)
 
 ```bash
-git clone <repo> quiet-agent && cd quiet-agent
+git clone https://github.com/yeunsu0918/quiet-agent.git quiet-agent && cd quiet-agent
 cp .env.example .env
 make setup   # .venv 생성 + 의존성 설치
 make demo    # 11개 판정 전부 재현
@@ -31,7 +31,7 @@ make trace   # 마지막 실행 trace 뷰어
 심사위원용 최단 경로다. 위 명령을 순서대로 실행하면 5분 안에 아래 출력을 확인한다.
 
 ```bash
-git clone <repo> quiet-agent && cd quiet-agent
+git clone https://github.com/yeunsu0918/quiet-agent.git quiet-agent && cd quiet-agent
 cp .env.example .env
 make setup && make verify
 ```
