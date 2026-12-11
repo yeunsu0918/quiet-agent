@@ -1,10 +1,12 @@
-import json, subprocess, sys
+import json, os, subprocess, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 def test_demo_passes():
-    r = subprocess.run([str(ROOT / ".venv/bin/python"), "-m", "quiet_agent.cli", "demo", "--all"],
-                       cwd=ROOT, capture_output=True, text=True, timeout=300)
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(ROOT / "src") + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    r = subprocess.run([sys.executable, "-m", "quiet_agent.cli", "demo", "--all"],
+                       cwd=ROOT, capture_output=True, text=True, timeout=300, env=env)
     assert r.returncode == 0, r.stdout + r.stderr
     data = json.loads((ROOT / "scenarios/demo_results.json").read_text())
     assert all(x["pass"] for x in data["results"])

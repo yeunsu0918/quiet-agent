@@ -1,5 +1,5 @@
 {
-  "run_id": "demo-95cd17dc",
+  "run_id": "demo-544ff40d",
   "now": "2026-12-11T09:00:00+09:00",
   "results": [
     {
@@ -234,5 +234,5 @@
       "pass": true
     }
   ],
-  "trace": "/home/hatch/workspace/quiet-agent/traces/demo-95cd17dc.jsonl"
+  "trace": "/home/hatch/workspace/quiet-agent/traces/demo-544ff40d.jsonl"
 }

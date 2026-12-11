@@ -1,7 +1,7 @@
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
 
-.PHONY: setup demo eval trace ablation personalization test clean
+.PHONY: setup demo eval trace ablation personalization test verify clean
 
 setup:
 	python3 -m venv .venv || true
@@ -25,6 +25,14 @@ personalization:
 
 test:
 	$(PY) -m pytest -q
+
+verify:
+	$(PY) -m quiet_agent.cli demo --all
+	$(PY) -m quiet_agent.cli eval
+	$(PY) -m quiet_agent.cli ablation
+	$(PY) -m quiet_agent.cli personalization
+	$(PY) -m pytest -q
+	@echo "ALL CHECKS PASSED"
 
 clean:
 	rm -rf state/*.db state/*.json traces/*.jsonl traces/*.html scenarios/*.json outbox/*.json artifacts/*.md

@@ -33,8 +33,11 @@ make trace   # 마지막 실행 trace 뷰어
 ```bash
 git clone <repo> quiet-agent && cd quiet-agent
 cp .env.example .env
-make setup && make demo && make eval && make ablation && make personalization
+make setup && make verify
 ```
+
+`make verify`는 demo → eval → ablation → personalization → pytest를 순서대로 돌리고
+마지막에 `ALL CHECKS PASSED`를 출력한다.
 
 ### `make demo` 예상 출력 스냅샷 (실제 실행, 2026-12-11)
 
@@ -60,7 +63,7 @@ false_intervention_count 0. `make ablation` 예상 출력: 게이트 개입 5건
 vs baseline 개입 11건·오탐 7건·놓침 1건.
 
 결정론: seed 고정, 온도 0, `--now 2026-12-11T09:00:00+09:00` 시계 주입.
-`make demo`는 MockLLM으로 동작하며 5개 시나리오 100% 통과를 목표로 한다.
+`make demo`는 MockLLM으로 동작하며 11개 판정 100% 통과를 목표로 한다.
 
 실제 LLM을 쓰려면 `.env`에 `OPENAI_API_KEY` 또는 `ANTHROPIC_API_KEY` 중
 하나만 채우면 자동 전환된다. LangSmith는 `LANGSMITH_API_KEY`가 있으면
