@@ -1,0 +1,17 @@
+# Copy this file to .github/workflows/demo.yml to run the same 11 decisions on
+# every push. It is kept out of .github/ because the GitHub App used to publish
+# this repository is not allowed to create workflow files; a personal push can
+# enable it in one step.
+name: demo
+on: [push, pull_request]
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: cp .env.example .env
+      - run: make setup
+      - run: make verify
