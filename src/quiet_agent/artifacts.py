@@ -17,6 +17,8 @@ def schedule_diff_text(event: dict, old_facts: dict, new_facts: dict) -> str:
     lines.append("|---|---|---|")
     lines.append(f"| 마감일 | {old_facts.get('deadline','—')} | {new_facts.get('deadline','—')} |")
     lines.append(f"| 시간 | {', '.join(old_facts.get('times',[]) or ['—'])} | {', '.join(new_facts.get('times',[]) or ['—'])} |")
+    if old_facts.get("location") or new_facts.get("location"):
+        lines.append(f"| 장소 | {old_facts.get('location','—')} | {new_facts.get('location','—')} |")
     if new_facts.get("amounts"):
         lines.append(f"| 금액 | — | {new_facts['amounts']}원 |")
     lines.append("")

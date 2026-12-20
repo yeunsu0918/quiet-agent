@@ -64,32 +64,37 @@ def classify(event: dict, old_facts: dict, conn, now=None) -> tuple[str, dict]:
     facts = extract_facts(event)
     body = f"{event.get('subject','')} {event.get('body','')}"
     case_id = facts["case_id"]
-    # S8: 이미 지난 마감의 리마인더 — 효력 없음
-    if now is not None and facts.get("deadline"):
+    # S8: 이미 지난 마감 — 리마인더든 아니든 효력이 없다.
+    # 단, 명시 감시(watched) 건은 놓친 마감이므로 침묵하지 않는다.
+    if now is not None and facts.get("deadline") and not event.get("watched"):
         from .facts import days_until as _du
-        if _du(facts["deadline"], now.date()) is not None and _du(facts["deadline"], now.date()) < 0 \
-                and (event.get("is_reminder") or "리마인더" in body):
+        if _du(facts["deadline"], now.date()) is not None and _du(facts["deadline"], now.date()) < 0:
             return "NOISE", facts
-    # RESOLVED: 이미 해결된 건 + 동일 내용
+    # RESOLVED: 이미 해결된 건 + 새 사실 없음.
+    # 해결된 건이라도 시간·장소·금액·취소 같은 실질 변경이 오면 다시 판단한다.
     if conn is not None and case_id and __import__("quiet_agent.state", fromlist=["is_resolved"]).is_resolved(conn, case_id):
-        # 해결된 건에 대한 후속 문의라도, 새 사실이 없으면 RESOLVED
         if not old_facts or facts.get("content_hash") == old_facts.get("content_hash"):
             return "RESOLVED", facts
-        # 새 마감 변경 등이 있으면 UPDATED로 넘어감 (아래에서 처리)
-        if facts.get("deadline") == old_facts.get("deadline"):
+        material = ("deadline", "times", "amounts", "location", "status")
+        if not any(k in old_facts and facts.get(k) != old_facts.get(k) for k in material):
             return "RESOLVED", facts
-    # NOISE
-    if any(w in body for w in NOISE_WORDS) and "마감" not in body and "변경" not in body:
+    # NOISE: 광고 문구는 '마감/변경' 단어가 있어도 광고다 ('세일 마감 임박').
+    # 명시 감시거나 실제 영향(affects_*)이 표시된 건만 예외로 둔다.
+    explicit = bool(event.get("watched") or event.get("affects_deadline")
+                    or event.get("affects_calendar") or event.get("affects_money")
+                    or event.get("affects_my_schedule"))
+    if any(w in body for w in NOISE_WORDS) and not explicit:
         return "NOISE", facts
     if not old_facts:
         return "NEW", facts
     if facts.get("content_hash") == old_facts.get("content_hash"):
         return "DUPLICATE", facts
-    # 동일 canonical 사실(마감·시간·금액·장소)인데 발신자만 다르면 DUPLICATE
-    # 장소가 다르면 DUPLICATE가 아니다 — S11이 여기서 잡히면 안 된다
+    # 동일 canonical 사실(마감·시간·금액·장소·상태)인데 발신자만 다르면 DUPLICATE
+    # 장소·취소 상태가 다르면 DUPLICATE가 아니다 — S11과 취소 통보가 여기서 잡히면 안 된다
     if facts.get("deadline") == old_facts.get("deadline") and facts.get("times") == old_facts.get("times") \
             and facts.get("amounts") == old_facts.get("amounts") \
-            and facts.get("location") == old_facts.get("location"):
+            and facts.get("location") == old_facts.get("location") \
+            and facts.get("status") == old_facts.get("status"):
         return "DUPLICATE", facts
     # 마감 변경 + 캘린더 충돌이면 CONFLICT, 그 외 변경은 UPDATED
     if facts.get("deadline") and old_facts.get("deadline") and facts["deadline"] != old_facts["deadline"]:
@@ -128,10 +133,10 @@ def decide(event: dict, classification: str, facts: dict, old_facts: dict,
             return silent(f"거절 패턴과 일치({matched}) — 사용자가 거절한 유형의 재제안이라 침묵",
                           "거절 이력이 없었다면 개입했을 건이다")
 
-    # 2) 분류별 침묵 (지난 마감 리마인더는 classify에 now가 없어도 여기서 잡는다)
+    # 2) 분류별 침묵 (지난 마감은 classify에 now가 없어도 여기서 잡는다)
     _d = days_until(facts.get("deadline"), now.date())
-    if _d is not None and _d < 0 and (event.get("is_reminder") or "리마인더" in f"{event.get('subject','')} {event.get('body','')}"):
-        return silent("지난 마감(12/05)의 리마인더 — 효력이 없어 재확인 불필요",
+    if _d is not None and _d < 0 and not event.get("watched"):
+        return silent(f"지난 마감({facts.get('deadline')}) — 효력이 없어 재확인 불필요",
                       "마감이 아직 안 지났다면 개입했을 건이다")
     if classification in ("DUPLICATE", "RESOLVED", "NOISE"):
         why = {"DUPLICATE": "이미 같은 내용을 처리·통보함",
@@ -139,14 +144,19 @@ def decide(event: dict, classification: str, facts: dict, old_facts: dict,
                "NOISE": "광고·정보성, 판단할 새 사실 없음"}[classification]
         return silent(f"{classification}: {why}", "새 사실이 있었다면 개입했을 건이다")
 
-    # 3) 조용한 시간대: 긴급(마감 24h 이내 또는 명시 감시)만 예외
+    # 3) 조용한 시간대: 긴급(마감·일정이 내일까지, 또는 명시 감시)만 예외.
+    # 내일 아침 회의가 밤에 바뀌면 조용한 시간대라도 알려야 한다.
     d = days_until(facts.get("deadline"), now.date())
-    urgent = (d is not None and d <= 1) or bool(event.get("watched"))
+    near_dates = [days_until(x, now.date()) for x in facts.get("all_dates", [])]
+    urgent = (d is not None and 0 <= d <= 1) or bool(event.get("watched")) \
+        or any(x is not None and 0 <= x <= 1 for x in near_dates)
     if _in_quiet_hours(now, quiet) and not urgent:
         return silent(f"조용한 시간대({quiet})의 비긴급 건", "긴급(마감 24h 이내)이었다면 개입했을 건이다")
 
-    # 4) 예산 초과 제안 차단
-    if budget is not None and facts.get("amounts"):
+    # 4) 예산 초과 '제안' 차단. 이미 내던 금액이 오르는 변경(UPDATED)은
+    # 제안이 아니라 판단해야 할 새 사실이라 예산으로 침묵시키지 않는다.
+    if budget is not None and facts.get("amounts") \
+            and not (classification == "UPDATED" and old_facts.get("amounts")):
         if max(facts["amounts"]) > int(budget):
             return silent(f"예산 초과 제안(최대 {max(facts['amounts'])}원 > 한도 {budget}원)",
                           "예산 안이었다면 개입했을 건이다")
