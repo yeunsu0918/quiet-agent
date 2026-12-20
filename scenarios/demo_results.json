@@ -1,5 +1,5 @@
 {
-  "run_id": "demo-544ff40d",
+  "run_id": "demo-e7fbeb9e",
   "now": "2026-12-11T09:00:00+09:00",
   "results": [
     {
@@ -132,7 +132,7 @@
       "case_id": "old_deadline_reminder",
       "classification": "NOISE",
       "decision": "SILENT",
-      "reason": "지난 마감(12/05)의 리마인더 — 효력이 없어 재확인 불필요",
+      "reason": "지난 마감(2026-12-05) — 효력이 없어 재확인 불필요",
       "counterfactual": "마감이 아직 안 지났다면 개입했을 건이다",
       "artifacts": [],
       "approval_id": null,
@@ -234,5 +234,5 @@
       "pass": true
     }
   ],
-  "trace": "/home/hatch/workspace/quiet-agent/traces/demo-544ff40d.jsonl"
+  "trace": "/home/hatch/workspace/quiet-agent/traces/demo-e7fbeb9e.jsonl"
 }
